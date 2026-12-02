@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createClient } from "@/utils/supabase/client";
+import {
+  isSeasonX,
+  seasonXWeekArt,
+  seasonXWeekColors,
+} from "../lib/seasonXTheme";
 
 // Una notificación de la cola. `id` = id del desafío (para fusionar eventos
 // del mismo desafío que aún no se han mostrado). `to` = valor al que anima la
@@ -18,7 +23,14 @@ type Notice = {
   prestige: boolean;
   eyebrow?: string;
   prestigeTag?: string;
+  /** Temporada X: tinte + arte de la misión. */
+  weekNumber?: number | null;
+  accent?: string | null;
+  deep?: string | null;
+  artSrc?: string | null;
 };
+
+type WeekMeta = { week_number: number; display_name: string | null };
 
 type ChallengeRow = {
   id: string;
@@ -184,9 +196,10 @@ export default function Overlay({
   const state = useRef<Map<string, { value: number; completed: boolean }>>(
     new Map()
   );
-  // week_id -> número de semana, para etiquetar la notificación.
-  const weeks = useRef<Map<string, number>>(new Map());
+  // week_id -> meta de semana (número + nombre de misión).
+  const weeks = useRef<Map<string, WeekMeta>>(new Map());
   const allowedWeeks = useRef<Set<string> | null>(null);
+  const seasonX = isSeasonX(seasonCode);
 
   const queue = useRef<Notice[]>([]); // en espera (FIFO)
   const currentRef = useRef<Notice | null>(null); // mostrándose ahora
@@ -268,8 +281,16 @@ export default function Overlay({
     const allowed = allowedWeeks.current;
     if (allowed && row.week_id && !allowed.has(row.week_id)) return;
 
-    const weekNum = row.week_id ? weeks.current.get(row.week_id) : undefined;
-    const weekLabel = weekNum != null ? `Semana ${weekNum}` : null;
+    const weekMeta = row.week_id ? weeks.current.get(row.week_id) : undefined;
+    const weekNum = weekMeta?.week_number;
+    const weekLabel =
+      weekMeta == null
+        ? null
+        : seasonX
+          ? weekMeta.display_name ?? `Misión ${weekNum}`
+          : `Semana ${weekNum}`;
+    const sx =
+      seasonX && weekNum != null ? seasonXWeekColors(weekNum) : null;
 
     if (publicLive) {
       if (done && !prev.completed) enqueuePublicStyleShowcase();
@@ -286,6 +307,10 @@ export default function Overlay({
       to,
       target,
       prestige: !!row.is_prestige,
+      weekNumber: weekNum ?? null,
+      accent: sx?.accent ?? null,
+      deep: sx?.deep ?? null,
+      artSrc: weekNum != null && seasonX ? seasonXWeekArt(weekNum) : null,
     });
 
     if (done && !prev.completed) {
@@ -311,10 +336,13 @@ export default function Overlay({
       }
       const { data: weeksData } = await supabase
         .from("challenge_weeks")
-        .select("id, week_number, season_id");
+        .select("id, week_number, display_name, season_id");
       const allowed = new Set<string>();
       for (const w of weeksData ?? []) {
-        weeks.current.set(w.id, w.week_number);
+        weeks.current.set(w.id, {
+          week_number: w.week_number,
+          display_name: w.display_name ?? null,
+        });
         if (allowedSeasonId && w.season_id === allowedSeasonId) allowed.add(w.id);
       }
       if (allowedSeasonId) allowedWeeks.current = allowed;
@@ -364,9 +392,31 @@ export default function Overlay({
   // Modo prueba local: recorre estilos al cargar (solo sin ?challenge=).
   useEffect(() => {
     if (!testMode || watchChallengeId) return;
-    for (const notice of DEMO_NOTICES[testMode]) enqueue(notice);
+    const demos = DEMO_NOTICES[testMode];
+    for (const notice of demos) {
+      if (!seasonX) {
+        enqueue(notice);
+        continue;
+      }
+      // Demo S10: nombres/colores/arte reales de misión (no "Semana N").
+      const n = notice.prestige ? 2 : 3;
+      const sx = seasonXWeekColors(n);
+      enqueue({
+        ...notice,
+        week:
+          testMode === 2
+            ? PUBLIC_WEEK_PLACEHOLDER
+            : n === 2
+              ? "Construcción magistral"
+              : "Dispara y pinta",
+        weekNumber: n,
+        accent: sx.accent,
+        deep: sx.deep,
+        artSrc: seasonXWeekArt(n),
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testMode, watchChallengeId]);
+  }, [testMode, watchChallengeId, seasonX]);
 
   // Animación de la barra y el número (de `from` a `to`) al entrar en "show".
   useEffect(() => {
@@ -406,6 +456,32 @@ export default function Overlay({
   const pct =
     current.target > 0 ? Math.min((anim / current.target) * 100, 100) : 0;
 
+  const s10Card = !!(current.artSrc && current.accent && current.deep);
+  const s10Bg =
+    s10Card && !current.prestige
+      ? current.type === "completed"
+        ? `linear-gradient(105deg, rgba(6,48,32,0.94) 0%, ${current.deep}d0 42%, ${current.accent}66 100%), url(${current.artSrc})`
+        : `linear-gradient(105deg, ${current.deep}f2 0%, ${current.deep}cc 40%, ${current.accent}59 100%), url(${current.artSrc})`
+      : undefined;
+  const cardStyle: CSSProperties | undefined = s10Card
+    ? {
+        ["--ov-accent" as string]: current.accent!,
+        ["--ov-deep" as string]: current.deep!,
+        ...(s10Bg
+          ? {
+              background: s10Bg,
+              backgroundSize: "cover, cover",
+              backgroundPosition: "center, center right",
+            }
+          : {}),
+        borderColor: `${current.accent}88`,
+        borderLeftColor: current.accent!,
+        boxShadow: current.prestige
+          ? undefined
+          : `0 10px 28px rgba(0,0,0,0.45), 0 0 40px ${current.accent}33, inset 0 1px 0 rgba(255,255,255,0.16)`,
+      }
+    : undefined;
+
   return (
     <>
       <style>{styles}</style>
@@ -414,7 +490,8 @@ export default function Overlay({
           key={current.key}
           className={`ov-card ov-${current.type} ov-${phase}${
             current.prestige ? " ov-prestige" : ""
-          }`}
+          }${s10Card ? " ov-s10" : ""}`}
+          style={cardStyle}
         >
           {current.prestige && <div className="ov-holo" />}
           <div className="ov-badge">
@@ -500,6 +577,22 @@ html, body { background: transparent !important; margin: 0; }
     0 10px 28px rgba(0, 0, 0, 0.42),
     0 0 48px rgba(255,210,60,0.32),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Temporada X: arte + color de la misión (fondo vía style inline) */
+.ov-s10:not(.ov-prestige) {
+  border-left-width: 5px;
+}
+.ov-s10:not(.ov-prestige) .ov-eyebrow { color: var(--ov-accent); }
+.ov-s10:not(.ov-prestige) .ov-count { color: #ffffff; }
+.ov-s10:not(.ov-prestige) .ov-bar-fill {
+  background: linear-gradient(90deg, #ffffff 0%, var(--ov-accent) 100%);
+}
+.ov-s10:not(.ov-prestige).ov-completed .ov-bar-fill {
+  background: linear-gradient(90deg, #6ff0ad 0%, var(--ov-accent) 100%);
+}
+.ov-s10.ov-prestige {
+  border-left-color: var(--ov-accent);
 }
 
 /* ── PRESTIGIO: diseño premium iridiscente (se superpone al tipo) ──────────── */
