@@ -7,11 +7,19 @@ import MissionRow from "./MissionRow";
 import { getMissionVisual } from "../lib/missionAssets";
 import SearchBox from "./SearchBox";
 import IncompleteOnlyToggle from "./IncompleteOnlyToggle";
+import FilterCheckToggle from "./FilterCheckToggle";
 import PrestigeViewToggle from "./PrestigeViewToggle";
 import WeekTabs from "./WeekTabs";
 import BattlePassBanner from "./BattlePassBanner";
 import SeasonProgressBar from "./SeasonProgressBar";
 import { fnt, fs, panel, panelClassName, weekAccent } from "../lib/theme";
+import {
+  isSeasonX,
+  seasonXPrestigeRowBg,
+  seasonXWeekArt,
+  seasonXWeekColors,
+  seasonXWeekShell,
+} from "../lib/seasonXTheme";
 import type { Season, Week } from "../lib/selection";
 import {
   readTrackerViewPrefs,
@@ -52,9 +60,16 @@ export default function ChallengeChecklist({
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   // modo prestigio: muestra los desafíos extra (más difíciles) con tema teal
   const [prestige, setPrestige] = useState(false);
+  // S10 + todas las semanas: filtros en lugar del toggle Ver prestigio
+  const [hidePrestiges, setHidePrestiges] = useState(false);
+  const [hideNormals, setHideNormals] = useState(false);
   const skipPrestigePersist = useRef(true);
-  const hasPrestige =
-    seasons.find((s) => s.code === seasonCode)?.has_prestige ?? false;
+  const seasonMeta = seasons.find((s) => s.code === seasonCode);
+  const hasPrestige = seasonMeta?.has_prestige ?? false;
+  const prestigeRequiresNormals =
+    seasonMeta?.prestige_requires_normals ?? true;
+  const seasonX = isSeasonX(seasonCode);
+  const allWeeksCombined = seasonX && showAll && hasPrestige;
 
   useEffect(() => {
     skipPrestigePersist.current = true;
@@ -110,16 +125,19 @@ export default function ChallengeChecklist({
   // prestigio sin recolorear toda la interfaz.
   useEffect(() => {
     const root = document.documentElement;
-    if (prestige) {
+    if (prestige && !allWeeksCombined) {
       root.dataset.prestige = "on";
-      root.style.setProperty("--prestige-accent", weekAccent(weekTab));
+      root.style.setProperty(
+        "--prestige-accent",
+        seasonX ? seasonXWeekColors(weekTab).accent : weekAccent(weekTab)
+      );
     } else {
       delete root.dataset.prestige;
     }
     return () => {
       delete root.dataset.prestige;
     };
-  }, [prestige, weekTab]);
+  }, [prestige, weekTab, seasonX, allWeeksCombined]);
 
   const deferredSearch = useDeferredValue(search);
   const query = useMemo(
@@ -165,6 +183,10 @@ export default function ChallengeChecklist({
   const weekUnlockedMap = useMemo(() => {
     const out = new Map<string, boolean>();
     for (const week of weeks) {
+      if (!prestigeRequiresNormals) {
+        out.set(week.id, true);
+        continue;
+      }
       const weekChalls = challengesByWeek.get(week.id) ?? [];
       const normals = weekChalls.filter((c) => !c.is_meta && !c.is_prestige);
       out.set(
@@ -174,7 +196,7 @@ export default function ChallengeChecklist({
       );
     }
     return out;
-  }, [weeks, challengesByWeek]);
+  }, [weeks, challengesByWeek, prestigeRequiresNormals]);
 
   const weekStatsMap = useMemo(() => {
     const out = new Map<string, { total: number; done: number; percent: number }>();
@@ -209,22 +231,39 @@ export default function ChallengeChecklist({
       string,
       { items: Challenge[]; meta: Challenge | null }
     >();
+    const passesFilters = (c: Challenge, phaseShow: Set<string>) =>
+      (!onlyIncomplete || !c.is_completed) &&
+      (!c.line_id || phaseShow.has(c.id)) &&
+      (!query || normalizeText(c.description).includes(query));
+
     for (const week of weeks) {
       const weekChalls = challengesByWeek.get(week.id) ?? [];
       const phaseShow = phaseShowByWeek.get(week.id) ?? new Set<string>();
-      const items = sortWeekChallenges(
-        weekChalls.filter(
-          (c) => !c.is_meta && !!c.is_prestige === prestige
-        )
-      ).filter(
-        (c) =>
-          (!onlyIncomplete || !c.is_completed) &&
-          (!c.line_id || phaseShow.has(c.id)) &&
-          (!query || normalizeText(c.description).includes(query))
-      );
+
+      let items: Challenge[];
+      if (allWeeksCombined) {
+        const normals = hideNormals
+          ? []
+          : sortWeekChallenges(
+              weekChalls.filter((c) => !c.is_meta && !c.is_prestige)
+            ).filter((c) => passesFilters(c, phaseShow));
+        const prestiges = hidePrestiges
+          ? []
+          : sortWeekChallenges(
+              weekChalls.filter((c) => !c.is_meta && c.is_prestige)
+            ).filter((c) => passesFilters(c, phaseShow));
+        items = [...normals, ...prestiges];
+      } else {
+        items = sortWeekChallenges(
+          weekChalls.filter(
+            (c) => !c.is_meta && !!c.is_prestige === prestige
+          )
+        ).filter((c) => passesFilters(c, phaseShow));
+      }
+
       const metaRow = weekChalls.find((c) => c.is_meta);
       const meta =
-        prestige || !metaRow
+        (allWeeksCombined ? hideNormals : prestige) || !metaRow
           ? null
           : onlyIncomplete && metaRow.is_completed
             ? null
@@ -241,6 +280,9 @@ export default function ChallengeChecklist({
     prestige,
     onlyIncomplete,
     query,
+    allWeeksCombined,
+    hideNormals,
+    hidePrestiges,
   ]);
 
   const tabWeek = weeks.find((w) => w.week_number === weekTab) ?? weeks[0];
@@ -310,8 +352,24 @@ export default function ChallengeChecklist({
             }
           />
         </div>
-        {hasPrestige && (
+        {hasPrestige && !allWeeksCombined && (
           <PrestigeViewToggle active={prestige} onToggle={togglePrestige} />
+        )}
+        {allWeeksCombined && (
+          <>
+            <FilterCheckToggle
+              label="Ocultar prestigios"
+              active={hidePrestiges}
+              onChange={setHidePrestiges}
+              activeColor="#7ed8f5"
+            />
+            <FilterCheckToggle
+              label="Ocultar normales"
+              active={hideNormals}
+              onChange={setHideNormals}
+              activeColor="#7ed8f5"
+            />
+          </>
         )}
         <IncompleteOnlyToggle
           active={onlyIncomplete}
@@ -331,40 +389,66 @@ export default function ChallengeChecklist({
           done: 0,
           percent: 0,
         };
-        const accent = weekAccent(week.week_number);
+        const weekSx = seasonX
+          ? seasonXWeekColors(week.week_number)
+          : null;
+        const accent = weekSx?.accent ?? weekAccent(week.week_number);
         const unlocked = weekUnlockedMap.get(week.id) ?? false;
         const rows = meta ? [meta, ...items] : items;
+        const showAsPrestige = !allWeeksCombined && prestige;
 
         return (
           // recuadro continuo: banner pegado a la caja de desafíos (estilo BP)
           <div
             key={week.id}
-            style={{
-              borderRadius: 12,
-              overflow: "hidden",
-              border: `1px solid ${accent}${prestige ? "aa" : "59"}`,
-              boxShadow: prestige
-                ? `0 8px 26px rgba(0,0,0,0.32), 0 0 36px ${accent}66, inset 0 0 0 1px ${accent}55`
-                : "0 8px 26px rgba(0,0,0,0.32)",
-            }}
+            style={
+              seasonX
+                ? seasonXWeekShell(showAsPrestige, accent)
+                : {
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    border: `1px solid ${accent}${showAsPrestige ? "aa" : "59"}`,
+                    boxShadow: showAsPrestige
+                      ? `0 8px 26px rgba(0,0,0,0.32), 0 0 36px ${accent}66, inset 0 0 0 1px ${accent}55`
+                      : "0 8px 26px rgba(0,0,0,0.32)",
+                  }
+            }
           >
             <BattlePassBanner
-              label={prestige ? "Misión de prestigio" : "Desafíos del pase de batalla"}
+              label={
+                showAsPrestige
+                  ? "Misión de prestigio"
+                  : seasonX
+                    ? "Pase de batalla"
+                    : "Desafíos del pase de batalla"
+              }
               title={week.display_name ?? `Semana ${week.week_number}`}
               subtitle={
-                prestige
-                  ? "Desafíos más difíciles de la semana"
-                  : "Completa los objetivos para avanzar"
+                showAsPrestige
+                  ? seasonX
+                    ? "Objetivos más difíciles"
+                    : "Desafíos más difíciles de la semana"
+                  : seasonX
+                    ? undefined
+                    : "Completa los objetivos para avanzar"
               }
               percent={stats.percent}
               accent={accent}
-              prestige={prestige}
+              prestige={showAsPrestige}
               flush
+              variant={seasonX ? "seasonX" : "default"}
+              artSrc={seasonX ? seasonXWeekArt(week.week_number) : undefined}
+              weekNumber={seasonX ? week.week_number : undefined}
             />
 
             <div
               className={panelClassName}
-              style={{ ...panel, borderRadius: 0, border: "none", padding: `${fs(6, 12)} ${fs(8, 18)}` }}
+              style={{
+                ...panel,
+                borderRadius: 0,
+                border: "none",
+                padding: `${fs(6, 12)} ${fs(8, 18)}`,
+              }}
             >
 
               {rows.map((c, i) => (
@@ -375,11 +459,20 @@ export default function ChallengeChecklist({
                   target={c.target_value ?? (c.is_meta ? 7 : 1)}
                   completed={c.is_completed}
                   meta={!!c.is_meta}
-                  locked={prestige && !unlocked}
+                  locked={
+                    !!c.is_prestige &&
+                    prestigeRequiresNormals &&
+                    !unlocked
+                  }
                   lockedLabel="Completa la misión normal para desbloquear el prestigio"
                   accent={accent}
                   first={i === 0}
                   visual={getMissionVisual(c)}
+                  wash={
+                    allWeeksCombined && c.is_prestige && !c.is_completed
+                      ? seasonXPrestigeRowBg(accent)
+                      : undefined
+                  }
                 />
               ))}
 
@@ -387,7 +480,7 @@ export default function ChallengeChecklist({
                 <p style={{ color: fnt.textDim, margin: 0, padding: `${fs(8, 14)} 0` }}>
                   {onlyIncomplete
                     ? "No quedan desafíos pendientes en esta semana."
-                    : prestige
+                    : showAsPrestige
                       ? "Esta semana aún no tiene desafíos de prestigio."
                       : "No hay desafíos para mostrar."}
                 </p>

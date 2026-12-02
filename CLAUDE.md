@@ -82,8 +82,28 @@ Proyecto **`ucjuxngjmcdwggishima`**. Verificado **2026-06-18** vía Management A
 | `db/53_s9_platforms_phones.sql` | **Aplicada 2026-09-02** (plataformas 1–7→cerca de POI; W2 visita teléfono nieve+selva) |
 | `db/54_admin_bulk_season.sql` | **Aplicada 2026-09-02** (RPCs admin bulk con `p_season_code`; solo afectan la temporada seleccionada) |
 | `db/55_s9_hotspot_misc.sql` | **Aplicada 2026-09-02** (S9 W5 pistas → misc con condición por pista; S9 W6 punto caliente → POI con nombre + condición `hot_spot`) |
+| `db/56_season10.sql` | **Aplicada 2026-12-01** (Temporada X: 10 misiones, 70 normales + 70 prestigios + 10 meta; `has_prestige=true`, desbloqueada) |
+| `db/57_s10_prestige_open.sql` | **Aplicada 2026-12-01** (`prestige_requires_normals`; S10=false → prestigios abiertos a la vez que normales) |
+| `db/58_s10_w10_no_meta.sql` | **Aplicada 2026-12-01** (S10 W10 sin meta; `created_at` 8→9→X para orden del panel) |
+| `db/59_s10_no_meta.sql` | **Aplicada 2026-12-01** (Temporada X: elimina todas las metas semanales) |
+| `db/60_s10_w2_construction.sql` | **Aplicada 2026-12-02** (S10 W2: Refriega→Construcción magistral; retos/reglas nuevos) |
+| `db/61_s10_rancho_recostado.sql` | **Aplicada 2026-12-02** (S10 W3: Poblado Picados→Rancho Recostado; mal apuntó a lazy_links) |
+| `db/63_s10_rancho_tilted.sql` | **Aplicada 2026-12-02** (corrige db/61: Rancho Recostado sigue en `tilted_towers`) |
+| `db/64_s10_w3_spray_elim.sql` | **Aplicada 2026-12-02** (S10 W3: botes spray→grafiti en elims 0/5) |
+| `db/65_s10_poi_rename.sql` | **Aplicada 2026-12-02** (Oasis Ostentoso→Palmeras Chorreantes; Latifundio Letal→Terreno Tormentoso) |
+| `db/66_s10_container_chests.sql` | **Aplicada 2026-12-02** (S10 W3: cofres en contenedores 0/20) |
+| `db/67_s10_w5_destroy_mats.sql` | **Aplicada 2026-12-02** (S10 W5: harvest 100→destroy madera/piedra/metal 15s sin nombre) |
+| `db/68_s10_w6_blockbuster.sql` | **Aplicada 2026-12-02** (S10 W6: Suburbio Sideral / Almacenes Andrajosos + retos) |
+| `db/69_s10_w6_visit_same.sql` | **Aplicada 2026-12-02** (S10 W6 prestigio: visita teléfono/tenedor/Carburo misma partida) |
+| `db/70_s10_w7_dance_tweaks.sql` | **Aplicada 2026-12-02** (S10 W7: cerdo, grieta, fiesta hangar) |
+| `db/71_s10_w8_squad_elims.sql` | **Aplicada 2026-12-02** (S10 W8: daño combinado→10/20 elims dúo-escuadrón) |
+| `db/72_s10_w8_storm_rescue.sql` | **Aplicada 2026-12-02** (S10 W8: asistencias→sacar de la tormenta 0/5) |
+| `db/73_s10_w9_visit_pois.sql` | **Aplicada 2026-12-02** (S10 W9: contrarreloj→visita Cruce Chatarra + Palmeras) |
+| `db/74_s10_w9_visit_greasy.sql` | **Aplicada 2026-12-02** (S10 W9: contrarreloj→Arboleda Aceitosa + Planta Presión) |
+| `db/75_s10_w10_landing.sql` | **Aplicada 2026-12-02** (S10 W10: árboles/cofres; elims AR/escopeta sin fallar) |
+| `db/62_s10_w3_minigun.sql` | **Aplicada 2026-12-02** (S10 W3: daño estructuras→daño 500; prestigio→elim ametralladora 0/3) |
 
-Marcadores de db/19 confirmados en remoto: columna `challenge_rules.rule_group`, objeto `chug_jug` + efecto use→gain, condiciones supervisor (`within_10s_landing`, `win_match`, `no_damage_between`, `no_named_chests`), prestigio cardinales opuestos. **db/20:** prestigio W1 — texto formal explosiva+escopeta; P1 sustituido por asalto+francotirador misma partida (2 reglas kill). Temporadas: `season_8` (`has_prestige=true`) y **`season_9` activa** (`has_prestige=false`, normales semanas 1–10); `season_10` bloqueada sin datos.
+Marcadores de db/19 confirmados en remoto: columna `challenge_rules.rule_group`, objeto `chug_jug` + efecto use→gain, condiciones supervisor (`within_10s_landing`, `win_match`, `no_damage_between`, `no_named_chests`), prestigio cardinales opuestos. **db/20:** prestigio W1 — texto formal explosiva+escopeta; P1 sustituido por asalto+francotirador misma partida (2 reglas kill). Temporadas: `season_8` (`has_prestige=true`, prestigio tras normales), `season_9` (`has_prestige=false`, normales 1–10) y **`season_10` / Temporada X** activa (`has_prestige=true`, `prestige_requires_normals=false` — prestigios abiertos a la vez).
 
 **db/25 (reescritura de prestigios):** BORRA todos los prestigios de Season 8 y los RECREA según la lista oficial del usuario (idempotente; re-ejecutar deja el mismo estado). **69 prestigios** (S1–S2,S4–S10 = 7; **S3 = 6**; S7 unifica el desafío duplicado de "zonas vikingas" en uno solo cuyo alcance incluye villa vikinga sin nombre + Costas Clasistas). Los prestigios son **independientes por semana** — no están ligados a ningún normal salvo el desbloqueo semanal (db/16 intacto). Helpers `pg_temp` (`mk`/`rl`/`cn`/`act`/`tg`/`ob`/`lc`/`wk`); aplicar con `python scripts/apply_db25.py` (Management API requiere **User-Agent de navegador**, si no Cloudflare devuelve 403 error 1010). Catálogo nuevo: objetos `impulse_grenade`/`shadow_bomb`/`pirate_flag`; locations `sunny_steps_pyramid`,`grain_silo`,`submarine`,`snowy_mine`,`frozen_toilet`,`lava_square`,`viking_village`,`giant_phone_durr`,`giant_phone_pizza`,`volcano_affected`,`tomato_head_durr`,`tomato_head_town`,`throne`,`watchtower`. Condiciones supervisor nuevas: `shot_down_supply`,`from_battle_bus`,`within_30s_landing`,`scoped_or_suppressed`,`land_high_point`,`only_vending_weapons`,`fall_damage`,`before_first_circle`,`named_landing_after_3_vents`,`target_revived`,`from_named_location`,`fifteen_bounces_in_animal`. Valores con OR multi-arma se modelan con condición de un solo rule (el engine solo suma `value` con 1 regla); los OR por ubicación en `same_match` usan `rule_group` distinto por regla.
 
@@ -163,7 +183,7 @@ Season/week navigation: both `/` and `/tracker` take `?season=<code>&week=<n>` (
 
 - **`utils/supabase/middleware.ts`** existe pero no hay `middleware.ts` en la raíz — las sesiones no se refrescan automáticamente en cada request.
 - **Auth legacy** (`app/api/login/route.ts`, cookie `session_user`) convive con Supabase Auth; nada lee esa cookie.
-- **Temporada 10:** fila en `seasons` bloqueada; falta seed de semanas/desafíos si se quiere activar.
+- **Temporada X (`season_10`):** normales + prestigios (`db/56`); `has_prestige=true`, desbloqueada. Semanas = misiones (Viaje por carretera → ¡Diana!). Prestigios abiertos en paralelo (`prestige_requires_normals=false`, `db/57`). Sin metas semanales (`db/59`). **UI solo en S10:** mismo fondo de página y panel de desafíos que S8/S9; banner por semana con colores e imágenes del wiki (`SEASON_X_WEEK_COLORS` + `public/seasons/s10/week_N.jpg`; línea separadora gruesa; sin franja de recompensas). En **Todas las semanas**: sin “Ver prestigio”; checkboxes “Ocultar prestigios” / “Ocultar normales”; prestigios debajo de normales con wash del color de la semana.
 - **Temporada 9:** normales semanas 1–10 (`db/46`); sin prestigios (`seasons.has_prestige=false`). Admin filtra challenges/rules por temporada.
 - **Admin panel:** mutaciones directas a tablas + `location.reload()` (sin optimistic UI).
 

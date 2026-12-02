@@ -14,6 +14,7 @@ function MissionProgressDisplay({
   accent = "#bfe6ff",
   first = false,
   visual,
+  wash,
   showSlider,
   children,
 }: {
@@ -25,6 +26,7 @@ function MissionProgressDisplay({
   accent?: string;
   first?: boolean;
   visual?: MissionVisual | null;
+  wash?: string;
   showSlider: boolean;
   children: (preview: {
     onPreview: (v: number) => void;
@@ -48,6 +50,7 @@ function MissionProgressDisplay({
       accent={accent}
       first={first}
       visual={visual}
+      wash={wash}
     >
       {children({
         onPreview: setLive,

@@ -21,6 +21,8 @@ function MissionRow({
   lockedLabel,
   first = false,
   visual,
+  /** Fondo suave (p. ej. prestigio en vista “todas las semanas” S10). */
+  wash,
   children,
 }: {
   quest: string;
@@ -33,12 +35,19 @@ function MissionRow({
   lockedLabel?: string;
   first?: boolean;
   visual?: MissionVisual | null;
+  wash?: string;
   children?: React.ReactNode;
 }) {
   const [viewer, setViewer] = useState<MissionVisual | null>(null);
   const percent = target > 0 ? Math.min((current / target) * 100, 100) : 0;
   const color = completed ? fnt.green : meta ? fnt.gold : accent;
   const showVisual = !locked && visual && !completed;
+
+  const rowBg = completed
+    ? "rgba(12, 70, 48, 0.20)"
+    : meta
+      ? "rgba(86, 64, 10, 0.22)"
+      : wash || "transparent";
 
   return (
     <>
@@ -47,11 +56,7 @@ function MissionRow({
         style={{
           padding: `${fs(11, 18)} ${fs(8, 16)}`,
           borderTop: first ? "none" : `1px solid ${fnt.borderSoft}`,
-          background: completed
-            ? "rgba(12, 70, 48, 0.20)"
-            : meta
-              ? "rgba(86, 64, 10, 0.22)"
-              : "transparent",
+          background: rowBg,
           opacity: locked ? 0.55 : 1,
         }}
       >

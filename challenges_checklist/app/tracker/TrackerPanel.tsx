@@ -13,6 +13,7 @@ import MissionProgressSlider from "../components/MissionProgressSlider";
 import PageBackground from "../components/PageBackground";
 import SearchBox from "../components/SearchBox";
 import IncompleteOnlyToggle from "../components/IncompleteOnlyToggle";
+import FilterCheckToggle from "../components/FilterCheckToggle";
 import WeekTabs from "../components/WeekTabs";
 import BattlePassBanner from "../components/BattlePassBanner";
 import SeasonProgressBar from "../components/SeasonProgressBar";
@@ -23,6 +24,13 @@ import {
   TrackerMiniLogFeed,
 } from "../components/TrackerMiniLogFeed";
 import { contentWrap, fnt, fs, pageMain, panel, panelClassName, pillTab, titleFont, weekAccent, yellowButton } from "../lib/theme";
+import {
+  isSeasonX,
+  seasonXPrestigeRowBg,
+  seasonXWeekArt,
+  seasonXWeekColors,
+  seasonXWeekShell,
+} from "../lib/seasonXTheme";
 import {
   globalSection,
   groupRecentLogsBySection,
@@ -456,6 +464,9 @@ export default function TrackerPanel({
   const [onlyIncomplete, setOnlyIncomplete] = useState(false);
   // vista de prestigio en el panel por semana (no mezclar con los normales)
   const [prestigeView, setPrestigeView] = useState(false);
+  // S10 + todas las semanas: ocultar normales/prestigios en vez de toggle
+  const [hidePrestiges, setHidePrestiges] = useState(false);
+  const [hideNormals, setHideNormals] = useState(false);
   const [trackerView, setTrackerView] = useState<"track" | "logs">("track");
 
   const persistViewPrefs = useCallback(
@@ -592,8 +603,16 @@ export default function TrackerPanel({
 
   const hasWeekFilter = selectedWeekNumbers.size > 0;
 
-  const hasPrestige =
-    seasons.find((s) => s.code === seasonCode)?.has_prestige ?? false;
+  const seasonMeta = seasons.find((s) => s.code === seasonCode);
+  const hasPrestige = seasonMeta?.has_prestige ?? false;
+  const prestigeRequiresNormals =
+    seasonMeta?.prestige_requires_normals ?? true;
+  const seasonX = isSeasonX(seasonCode);
+  const allWeeksCombined =
+    seasonX &&
+    hasPrestige &&
+    weeks.length > 0 &&
+    selectedWeekNumbers.size === weeks.length;
 
   useEffect(() => {
     const valid = weeks.map((w) => w.week_number);
@@ -854,6 +873,8 @@ export default function TrackerPanel({
   // desafíos normales sin completar. No se pueden avanzar (el motor lo bloquea)
   // y se ocultan de las acciones rápidas.
   const prestigeLockedIds = useMemo(() => {
+    // Temporada X: prestigios abiertos a la vez que los normales.
+    if (!prestigeRequiresNormals) return new Set<string>();
     // semana bloqueada si tiene un normal incompleto O uno completado en la
     // partida aún activa (completed_in_match no nulo): así el prestigio no se
     // activa en la misma partida en que se cierra la semana, sino en la próxima
@@ -869,7 +890,7 @@ export default function TrackerPanel({
       }
     }
     return set;
-  }, [challenges]);
+  }, [challenges, prestigeRequiresNormals]);
 
   const namedLocations = useMemo(
     () =>
@@ -1603,20 +1624,44 @@ export default function TrackerPanel({
   }, [categories, selections, namedLocations, objectTagSet]);
 
   const weekPanels = useMemo(() => {
+    const passes = (c: Challenge) =>
+      (!onlyIncomplete || !c.is_completed) &&
+      (!query || normalizeText(c.description).includes(query));
+
     return viewWeeks.map((week) => {
-      const items = sortWeekChallenges(
-        challenges.filter(
-          (c) =>
-            c.week_id === week.id && !c.is_meta && !!c.is_prestige === prestigeView
-        )
-      ).filter(
-        (c) =>
-          (!onlyIncomplete || !c.is_completed) &&
-          (!query || normalizeText(c.description).includes(query))
-      );
-      const meta = prestigeView
-        ? null
-        : challenges.find((c) => c.week_id === week.id && c.is_meta);
+      let items: Challenge[];
+      if (allWeeksCombined) {
+        const normals = hideNormals
+          ? []
+          : sortWeekChallenges(
+              challenges.filter(
+                (c) =>
+                  c.week_id === week.id && !c.is_meta && !c.is_prestige
+              )
+            ).filter(passes);
+        const prestiges = hidePrestiges
+          ? []
+          : sortWeekChallenges(
+              challenges.filter(
+                (c) =>
+                  c.week_id === week.id && !c.is_meta && !!c.is_prestige
+              )
+            ).filter(passes);
+        items = [...normals, ...prestiges];
+      } else {
+        items = sortWeekChallenges(
+          challenges.filter(
+            (c) =>
+              c.week_id === week.id &&
+              !c.is_meta &&
+              !!c.is_prestige === prestigeView
+          )
+        ).filter(passes);
+      }
+      const meta =
+        (allWeeksCombined ? hideNormals : prestigeView)
+          ? null
+          : challenges.find((c) => c.week_id === week.id && c.is_meta);
       const metaFiltered =
         meta &&
         (!onlyIncomplete || !meta.is_completed) &&
@@ -1646,6 +1691,9 @@ export default function TrackerPanel({
     prestigeView,
     onlyIncomplete,
     query,
+    allWeeksCombined,
+    hideNormals,
+    hidePrestiges,
   ]);
 
 
@@ -1817,7 +1865,7 @@ export default function TrackerPanel({
           onReload: () => void reloadAllProgress(),
         }}
         prestigeToggle={
-          hasPrestige
+          hasPrestige && !allWeeksCombined
             ? {
                 active: prestigeView,
                 onToggle: togglePrestigeView,
@@ -2215,6 +2263,22 @@ export default function TrackerPanel({
               placeholder={searchPlaceholder}
             />
           </div>
+          {allWeeksCombined && (
+            <>
+              <FilterCheckToggle
+                label="Ocultar prestigios"
+                active={hidePrestiges}
+                onChange={setHidePrestiges}
+                activeColor="#7ed8f5"
+              />
+              <FilterCheckToggle
+                label="Ocultar normales"
+                active={hideNormals}
+                onChange={setHideNormals}
+                activeColor="#7ed8f5"
+              />
+            </>
+          )}
           <IncompleteOnlyToggle
             active={onlyIncomplete}
             onChange={setOnlyIncomplete}
@@ -2230,27 +2294,41 @@ export default function TrackerPanel({
         {weekPanels.map(({ week, items, meta: weekMeta, percent }) => {
           if (items.length === 0 && !weekMeta) return null;
 
-          const accent = weekAccent(week.week_number);
+          const weekSx = seasonX
+            ? seasonXWeekColors(week.week_number)
+            : null;
+          const accent = weekSx?.accent ?? weekAccent(week.week_number);
+          const showAsPrestige = !allWeeksCombined && prestigeView;
           return (
         <div
           key={week.id}
-          style={{
-            borderRadius: 12,
-            overflow: "hidden",
-            border: `1px solid ${accent}59`,
-            boxShadow: "0 8px 26px rgba(0,0,0,0.32)",
-          }}
+          style={
+            seasonX
+              ? seasonXWeekShell(showAsPrestige, accent)
+              : {
+                  borderRadius: 12,
+                  overflow: "hidden",
+                  border: `1px solid ${accent}59`,
+                  boxShadow: "0 8px 26px rgba(0,0,0,0.32)",
+                }
+          }
         >
           <BattlePassBanner
-            label="Desafíos del pase de batalla"
+            label={seasonX ? "Pase de batalla" : "Desafíos del pase de batalla"}
             title={week.display_name ?? `Semana ${week.week_number}`}
-            subtitle="Completa los objetivos para avanzar"
+            subtitle={seasonX ? undefined : "Completa los objetivos para avanzar"}
             percent={percent}
             accent={accent}
             flush
+            prestige={showAsPrestige}
+            variant={seasonX ? "seasonX" : "default"}
+            artSrc={seasonX ? seasonXWeekArt(week.week_number) : undefined}
+            weekNumber={seasonX ? week.week_number : undefined}
           />
           <div
-            className={panelClassName}
+            className={
+              panelClassName
+            }
             style={{
               ...panel,
               borderRadius: 0,
@@ -2328,6 +2406,11 @@ export default function TrackerPanel({
                 accent={accent}
                 first={!weekMeta && i === 0}
                 visual={getMissionVisual(c)}
+                wash={
+                  allWeeksCombined && c.is_prestige && !c.is_completed
+                    ? seasonXPrestigeRowBg(accent)
+                    : undefined
+                }
                 showSlider={ctrl.showSlider}
               >
                 {(preview) => (
