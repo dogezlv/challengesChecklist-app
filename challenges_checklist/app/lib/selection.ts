@@ -8,6 +8,11 @@ export type Season = {
   is_locked?: boolean;
   /** Si la temporada tiene desafíos de prestigio (muestra toggle en UI). */
   has_prestige?: boolean;
+  /**
+   * Si true, el prestigio se desbloquea al completar los normales de la semana.
+   * Si false (Temporada X), normales y prestigios están disponibles a la vez.
+   */
+  prestige_requires_normals?: boolean;
 };
 
 export type Week = {
@@ -16,6 +21,12 @@ export type Week = {
   week_number: number;
   display_name: string | null;
 };
+
+/** Orden numérico de `season_8` / `season_9` / `season_10` (no lexicográfico). */
+export function seasonSortKey(code: string): number {
+  const m = code.match(/(\d+)$/);
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
 
 type SearchParams = { [key: string]: string | string[] | undefined };
 
@@ -35,7 +46,9 @@ export async function getSeasonWeekSelection(
     .select("*")
     .order("created_at", { ascending: true });
 
-  const seasons: Season[] = seasonsData ?? [];
+  const seasons: Season[] = [...(seasonsData ?? [])].sort(
+    (a, b) => seasonSortKey(a.code) - seasonSortKey(b.code)
+  );
   const seasonCode =
     typeof params.season === "string" ? params.season : undefined;
   // las temporadas bloqueadas no son seleccionables ni por URL

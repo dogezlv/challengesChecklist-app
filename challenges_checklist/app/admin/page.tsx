@@ -2,6 +2,7 @@ import { createClient } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { phoneSecretUrl } from "@/app/lib/phoneDial";
+import { seasonSortKey } from "@/app/lib/selection";
 import AdminPanel from "./AdminPanel";
 
 export default async function AdminPage() {
@@ -36,7 +37,7 @@ export default async function AdminPage() {
     supabase.from("locations").select("*").order("display_name"),
     supabase.from("challenges").select("*").order("created_at"),
     supabase.from("challenge_lines").select("*").order("created_at"),
-    supabase.from("seasons").select("*").order("code"),
+    supabase.from("seasons").select("*").order("created_at", { ascending: true }),
     supabase.from("challenge_weeks").select("*").order("week_number"),
   ]);
 
@@ -62,7 +63,9 @@ export default async function AdminPage() {
       locations={locations.data ?? []}
       challenges={challenges.data ?? []}
       challengeLines={challengeLines.data ?? []}
-      seasons={seasons.data ?? []}
+      seasons={[...(seasons.data ?? [])].sort(
+        (a, b) => seasonSortKey(a.code) - seasonSortKey(b.code)
+      )}
       weeks={weeks.data ?? []}
     />
   );
